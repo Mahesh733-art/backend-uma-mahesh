@@ -1,0 +1,66 @@
+# Claims Management Backend
+
+A Java 17 / Spring Boot modular monolith for the Chubb APAC take-home assessment. The first implementation focuses on a claim's lifecycle, its activity history, and staff workload/exposure queries. It deliberately keeps the claim workflow and its persistence in one application and one database transaction boundary.
+
+## Run locally
+
+The default profile uses an in-memory H2 database so the application can start without Docker or a separate database:
+
+```powershell
+.\mvnw.cmd test
+.\mvnw.cmd spring-boot:run
+```
+
+For PostgreSQL, provide connection settings and use the same Flyway schema migration:
+
+```powershell
+$env:DB_URL = "jdbc:postgresql://localhost:5432/claims"
+$env:DB_USERNAME = "claims_app"
+$env:DB_PASSWORD = "<local password>"
+.\mvnw.cmd spring-boot:run
+```
+
+Hibernate validates the schema created by Flyway; it does not create or update tables. H2 is a convenient local default, while PostgreSQL is the intended deployment database.
+
+## API
+
+All endpoints are under `/api/v1`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/claims` | Submit a motor or property claim |
+| `GET` | `/claims/{id}` | Retrieve a claim by ID |
+| `GET` | `/claims/{id}/activities` | Retrieve the claim's activity timeline |
+| `GET` | `/claims` | Search claims by status, market, or assigned officer; paginated |
+| `POST` | `/claims/{id}/assignment` | Assign or reassign a submitted/in-review claim |
+| `POST` | `/claims/{id}/review` | Start review as the assigned officer |
+| `POST` | `/claims/{id}/information-requests` | Ask the claimant for information |
+| `POST` | `/claims/{id}/information` | Provide requested information |
+| `POST` | `/claims/{id}/decisions` | Approve or reject a claim |
+| `POST` | `/claims/{id}/settlement` | Settle an approved claim |
+| `GET` | `/workload?market=SG` | Open-claim counts and estimated exposure grouped by market, currency, officer, and status |
+
+Submission example:
+
+```json
+{
+  "claimantName": "Alex Tan",
+  "claimantEmail": "alex@example.com",
+  "market": "SG",
+  "type": "MOTOR",
+  "incidentDate": "2026-12-01",
+  "incidentDescription": "Vehicle damage in a parking area",
+  "currency": "SGD",
+  "estimatedLiability": 1500.00
+}
+```
+
+The lifecycle is `SUBMITTED → IN_REVIEW → AWAITING_INFORMATION → IN_REVIEW → APPROVED/REJECTED → SETTLED`. Assignment and review actions are checked by the domain model. Invalid transitions return HTTP 409; missing claims return HTTP 404; invalid requests return HTTP 400. Each successful transition and claimant submission is written to `claim_activities` in the same transaction as the claim update.
+
+Exposure is an estimate on each claim and is aggregated only within the same market/currency grouping. Rejected and settled claims are excluded from open exposure. The workload endpoint returns status-level rows, so the caller can compose team or officer totals without mixing currencies.
+
+## Scope and next steps
+
+This is an assessment MVP, not a production deployment. Authentication/authorization and claimant-to-claim ownership checks are not yet wired; the supplied officer ID is workflow input, not verified identity. Do not expose this API publicly until those controls are added. Kafka is also deferred: REST currently handles the synchronous workflow, and an outbox plus Kafka events would be the next step for reliable notifications or independently updated reporting. Attachments, policy validation, and separate deployable services are outside the first slice.
+
+The initial migration is `src/main/resources/db/migration/V1__create_claims.sql`. Make future schema changes using new Flyway migrations rather than editing an applied migration.
