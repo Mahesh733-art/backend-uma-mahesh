@@ -6,7 +6,6 @@ import com.chubb.claims_management.claim.domain.ClaimActivity;
 import com.chubb.claims_management.claim.domain.ClaimActivityType;
 import com.chubb.claims_management.claim.domain.ClaimDecision;
 import com.chubb.claims_management.claim.domain.ClaimStatus;
-import com.chubb.claims_management.claim.domain.InvalidClaimTransitionException;
 import com.chubb.claims_management.claim.domain.Market;
 import com.chubb.claims_management.claim.persistence.ClaimActivityRepository;
 import com.chubb.claims_management.claim.persistence.ClaimRepository;
@@ -32,21 +31,21 @@ public class ClaimService {
         this.activities = activities;
     }
 
-    public Claim submit(ClaimSubmissionRequest request) {
+    public Claim submit(ClaimSubmissionRequest request, String claimantEmail) {
         Instant now = Instant.now();
         Claim claim = new Claim(
-                request.claimantName(), request.claimantEmail(), request.market(), request.type(),
+                request.claimantName(), claimantEmail, request.market(), request.type(),
                 request.incidentDate(), request.incidentDescription(), request.currency(),
                 request.estimatedLiability(), now
         );
         claims.save(claim);
-        addActivity(claim, ClaimActivityType.SUBMITTED, request.claimantEmail(), "Claim submitted", now);
+        addActivity(claim, ClaimActivityType.SUBMITTED, claimantEmail, "Claim submitted", now);
         return claim;
     }
 
     @Transactional(readOnly = true)
-    public Claim get(UUID id) {
-        return findClaim(id);
+    public Claim get(UUID id, String actor, ClaimAccessLevel accessLevel) {
+        return findClaimForActor(id, actor, accessLevel);
     }
 
     @Transactional(readOnly = true)
@@ -59,8 +58,8 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public List<ClaimActivity> getActivities(UUID id) {
-        findClaim(id);
+    public List<ClaimActivity> getActivities(UUID id, String actor, ClaimAccessLevel accessLevel) {
+        findClaimForActor(id, actor, accessLevel);
         return activities.findByClaimIdOrderByCreatedAtAsc(id);
     }
 
@@ -91,8 +90,8 @@ public class ClaimService {
         return claim;
     }
 
-    public Claim provideInformation(UUID id, String details) {
-        Claim claim = findClaim(id);
+    public Claim provideInformation(UUID id, String claimantEmail, String details) {
+        Claim claim = findClaimForActor(id, claimantEmail, ClaimAccessLevel.CLAIMANT);
         Instant now = Instant.now();
         claim.provideInformation(now);
         claims.save(claim);
@@ -123,12 +122,27 @@ public class ClaimService {
     }
 
     @Transactional(readOnly = true)
-    public List<ClaimRepository.WorkloadRow> workload(Market market) {
-        return claims.summarizeWorkload(List.of(ClaimStatus.REJECTED, ClaimStatus.SETTLED), market);
+    public List<ClaimRepository.WorkloadRow> workload(Market market, String officer) {
+        return claims.summarizeWorkload(List.of(ClaimStatus.REJECTED, ClaimStatus.SETTLED),
+                market, normalize(officer));
     }
 
     private Claim findClaim(UUID id) {
         return claims.findById(id).orElseThrow(() -> new ClaimNotFoundException(id));
+    }
+
+    private Claim findClaimForActor(UUID id, String actor, ClaimAccessLevel accessLevel) {
+        Claim claim = findClaim(id);
+        boolean authorized = switch (accessLevel) {
+            case CLAIMANT -> claim.getClaimantEmail().equalsIgnoreCase(actor);
+            case CLAIMS_OFFICER -> claim.getAssignedOfficer() != null
+                    && claim.getAssignedOfficer().equalsIgnoreCase(actor);
+            case CLAIMS_MANAGER -> true;
+        };
+        if (!authorized) {
+            throw new ClaimAccessDeniedException();
+        }
+        return claim;
     }
 
     private void addActivity(Claim claim, ClaimActivityType type, String actor, String details, Instant now) {

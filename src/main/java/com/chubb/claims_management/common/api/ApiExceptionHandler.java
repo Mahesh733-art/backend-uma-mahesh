@@ -1,6 +1,7 @@
 package com.chubb.claims_management.common.api;
 
 import com.chubb.claims_management.claim.application.ClaimNotFoundException;
+import com.chubb.claims_management.claim.application.ClaimAccessDeniedException;
 import com.chubb.claims_management.claim.domain.InvalidClaimTransitionException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ClaimNotFoundException.class)
     ProblemDetail handleNotFound(ClaimNotFoundException exception) {
         return problem(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(ClaimAccessDeniedException.class)
+    ProblemDetail handleForbidden(ClaimAccessDeniedException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception.getMessage());
     }
 
     @ExceptionHandler({InvalidClaimTransitionException.class, OptimisticLockingFailureException.class})

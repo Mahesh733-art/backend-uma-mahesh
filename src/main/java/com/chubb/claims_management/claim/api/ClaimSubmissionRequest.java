@@ -4,7 +4,6 @@ import com.chubb.claims_management.claim.domain.ClaimType;
 import com.chubb.claims_management.claim.domain.Market;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
@@ -16,7 +15,6 @@ import java.time.LocalDate;
 
 public record ClaimSubmissionRequest(
         @NotBlank @Size(max = 120) String claimantName,
-        @NotBlank @Email @Size(max = 254) String claimantEmail,
         @NotNull Market market,
         @NotNull ClaimType type,
         @NotNull @PastOrPresent LocalDate incidentDate,

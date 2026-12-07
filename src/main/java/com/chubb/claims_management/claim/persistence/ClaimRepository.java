@@ -46,9 +46,11 @@ public interface ClaimRepository extends JpaRepository<Claim, UUID> {
             from Claim c
             where c.status not in :closedStatuses
               and (:market is null or c.market = :market)
+              and (:officer is null or c.assignedOfficer = :officer)
             group by c.market, c.currency, c.assignedOfficer, c.status
             order by c.market, c.currency, c.assignedOfficer, c.status
             """)
     List<WorkloadRow> summarizeWorkload(@Param("closedStatuses") List<ClaimStatus> closedStatuses,
-                                        @Param("market") Market market);
+                                        @Param("market") Market market,
+                                        @Param("officer") String officer);
 }

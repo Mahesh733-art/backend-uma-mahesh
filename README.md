@@ -8,8 +8,13 @@ The default profile uses an in-memory H2 database so the application can start w
 
 ```powershell
 .\mvnw.cmd test
+$env:CLAIMANT_PASSWORD = "set-a-local-password"
+$env:OFFICER_PASSWORD = "set-a-local-password"
+$env:MANAGER_PASSWORD = "set-a-local-password"
 .\mvnw.cmd spring-boot:run
 ```
+
+The local demo uses HTTP Basic authentication with three in-memory users: `claimant@example.com`, `officer@example.com`, and `manager@example.com`. Passwords have no source-code defaults and must be provided through environment variables. Usernames can also be overridden with `CLAIMANT_USERNAME`, `OFFICER_USERNAME`, and `MANAGER_USERNAME`.
 
 For PostgreSQL, provide connection settings and use the same Flyway schema migration:
 
@@ -17,6 +22,9 @@ For PostgreSQL, provide connection settings and use the same Flyway schema migra
 $env:DB_URL = "jdbc:postgresql://localhost:5432/claims"
 $env:DB_USERNAME = "claims_app"
 $env:DB_PASSWORD = "<local password>"
+$env:CLAIMANT_PASSWORD = "set-a-local-password"
+$env:OFFICER_PASSWORD = "set-a-local-password"
+$env:MANAGER_PASSWORD = "set-a-local-password"
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -45,7 +53,6 @@ Submission example:
 ```json
 {
   "claimantName": "Alex Tan",
-  "claimantEmail": "alex@example.com",
   "market": "SG",
   "type": "MOTOR",
   "incidentDate": "2026-12-01",
@@ -55,12 +62,14 @@ Submission example:
 }
 ```
 
+Claimant email is taken from the authenticated username; clients cannot submit a claim on behalf of another identity. Claimants may retrieve and provide information only for claims they own. Claims officers can search claims and perform workflow actions only as the assigned officer. Managers can assign claims and view the team workload. The API returns 401 for unauthenticated requests and 403 when a role or ownership check fails.
+
 The lifecycle is `SUBMITTED → IN_REVIEW → AWAITING_INFORMATION → IN_REVIEW → APPROVED/REJECTED → SETTLED`. Assignment and review actions are checked by the domain model. Invalid transitions return HTTP 409; missing claims return HTTP 404; invalid requests return HTTP 400. Each successful transition and claimant submission is written to `claim_activities` in the same transaction as the claim update.
 
 Exposure is an estimate on each claim and is aggregated only within the same market/currency grouping. Rejected and settled claims are excluded from open exposure. The workload endpoint returns status-level rows, so the caller can compose team or officer totals without mixing currencies.
 
 ## Scope and next steps
 
-This is an assessment MVP, not a production deployment. Authentication/authorization and claimant-to-claim ownership checks are not yet wired; the supplied officer ID is workflow input, not verified identity. Do not expose this API publicly until those controls are added. Kafka is also deferred: REST currently handles the synchronous workflow, and an outbox plus Kafka events would be the next step for reliable notifications or independently updated reporting. Attachments, policy validation, and separate deployable services are outside the first slice.
+This is an assessment MVP, not a production deployment. The in-memory accounts and HTTP Basic authentication are for local demonstration only. Replace them with the organization's OIDC identity provider, enforce TLS, and provision accounts through a managed identity system before deployment. Kafka is deferred: REST currently handles the synchronous workflow, and an outbox plus Kafka events would be the next step for reliable notifications or independently updated reporting. Attachments, policy validation, and separate deployable services are outside the first slice.
 
 The initial migration is `src/main/resources/db/migration/V1__create_claims.sql`. Make future schema changes using new Flyway migrations rather than editing an applied migration.

@@ -20,7 +20,11 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "CLAIMANT_PASSWORD=test-claimant-password",
+        "OFFICER_PASSWORD=test-officer-password",
+        "MANAGER_PASSWORD=test-manager-password"
+})
 class ClaimServiceIntegrationTest {
     @Autowired
     private ClaimService claimService;
@@ -40,29 +44,32 @@ class ClaimServiceIntegrationTest {
     @Test
     void recordsWorkflowAndReportsOpenExposureByMarketAndCurrency() {
         Claim claim = claimService.submit(new ClaimSubmissionRequest(
-                "Test claimant", "claimant@example.com", Market.SG, ClaimType.MOTOR,
+                "Test claimant", Market.SG, ClaimType.MOTOR,
                 LocalDate.now().minusDays(1), "Vehicle damage", "SGD",
                 new BigDecimal("1500.00")
-        ));
+        ), "claimant@example.com");
 
         claimService.assign(claim.getId(), "officer-1");
         claimService.startReview(claim.getId(), "officer-1", "Review started");
         assertEquals(1L, claimService.search(null, null, null, 0, 20).getTotalElements());
-        var workload = claimService.workload(Market.SG);
+        var workload = claimService.workload(Market.SG, null);
         assertEquals(1, workload.size());
         assertEquals(ClaimStatus.IN_REVIEW, workload.get(0).getStatus());
         assertEquals(1L, workload.get(0).getClaimCount());
         assertEquals(new BigDecimal("1500.0000"), workload.get(0).getExposure());
 
         claimService.requestInformation(claim.getId(), "officer-1", "Please provide photos");
-        claimService.provideInformation(claim.getId(), "Photos uploaded");
+        claimService.provideInformation(claim.getId(), "claimant@example.com", "Photos uploaded");
         claimService.decide(claim.getId(), "officer-1", ClaimDecision.APPROVE, "Covered event");
         claimService.settle(claim.getId(), "officer-1", new BigDecimal("1250.00"));
 
-        assertEquals(ClaimStatus.SETTLED, claimService.get(claim.getId()).getStatus());
-        assertTrue(claimService.workload(Market.SG).isEmpty());
-        assertEquals(7, claimService.getActivities(claim.getId()).size());
+        assertEquals(ClaimStatus.SETTLED,
+                claimService.get(claim.getId(), "officer-1", ClaimAccessLevel.CLAIMS_OFFICER).getStatus());
+        assertTrue(claimService.workload(Market.SG, null).isEmpty());
+        assertEquals(7, claimService.getActivities(
+                claim.getId(), "officer-1", ClaimAccessLevel.CLAIMS_OFFICER).size());
         assertEquals(ClaimActivityType.SETTLED,
-                claimService.getActivities(claim.getId()).get(6).getType());
+                claimService.getActivities(
+                        claim.getId(), "officer-1", ClaimAccessLevel.CLAIMS_OFFICER).get(6).getType());
     }
 }
