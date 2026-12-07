@@ -16,10 +16,10 @@ $env:MANAGER_PASSWORD = "set-a-local-password"
 
 The local demo uses HTTP Basic authentication with three in-memory users: `claimant@example.com`, `officer@example.com`, and `manager@example.com`. Passwords have no source-code defaults and must be provided through environment variables. Usernames can also be overridden with `CLAIMANT_USERNAME`, `OFFICER_USERNAME`, and `MANAGER_USERNAME`.
 
-For PostgreSQL, provide connection settings and use the same Flyway schema migration:
+For SQL Server, create an empty `claims` database and an application login with permission to apply Flyway DDL migrations. Then provide the connection settings:
 
 ```powershell
-$env:DB_URL = "jdbc:postgresql://localhost:5432/claims"
+$env:DB_URL = "jdbc:sqlserver://localhost:1433;databaseName=claims;encrypt=true;trustServerCertificate=true"
 $env:DB_USERNAME = "claims_app"
 $env:DB_PASSWORD = "<local password>"
 $env:CLAIMANT_PASSWORD = "set-a-local-password"
@@ -28,7 +28,9 @@ $env:MANAGER_PASSWORD = "set-a-local-password"
 .\mvnw.cmd spring-boot:run
 ```
 
-Hibernate validates the schema created by Flyway; it does not create or update tables. H2 is a convenient local default, while PostgreSQL is the intended deployment database.
+The JDBC URL above is for local development; `trustServerCertificate=true` should not be used as a production TLS configuration. SQL Server authentication must be enabled for the configured username and password. Flyway creates the claims tables on startup; do not create them manually. Hibernate validates the migrated schema and does not create or update tables.
+
+The default H2 database uses SQL Server compatibility mode for fast local tests. Flyway selects a vendor-specific migration directory (`h2` or `sqlserver`) from the configured database.
 
 ## API
 
@@ -72,4 +74,4 @@ Exposure is an estimate on each claim and is aggregated only within the same mar
 
 This is an assessment MVP, not a production deployment. The in-memory accounts and HTTP Basic authentication are for local demonstration only. Replace them with the organization's OIDC identity provider, enforce TLS, and provision accounts through a managed identity system before deployment. Kafka is deferred: REST currently handles the synchronous workflow, and an outbox plus Kafka events would be the next step for reliable notifications or independently updated reporting. Attachments, policy validation, and separate deployable services are outside the first slice.
 
-The initial migration is `src/main/resources/db/migration/V1__create_claims.sql`. Make future schema changes using new Flyway migrations rather than editing an applied migration.
+The initial SQL Server migration is `src/main/resources/db/migration/sqlserver/V1__create_claims.sql`; the H2 test migration is under `src/main/resources/db/migration/h2`. Make future schema changes using new Flyway migrations rather than editing an applied migration.
