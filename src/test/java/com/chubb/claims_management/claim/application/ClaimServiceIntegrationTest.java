@@ -9,6 +9,7 @@ import com.chubb.claims_management.claim.domain.ClaimType;
 import com.chubb.claims_management.claim.domain.Market;
 import com.chubb.claims_management.claim.persistence.ClaimActivityRepository;
 import com.chubb.claims_management.claim.persistence.ClaimRepository;
+import com.chubb.claims_management.events.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,8 +36,12 @@ class ClaimServiceIntegrationTest {
     @Autowired
     private ClaimActivityRepository activities;
 
+    @Autowired
+    private OutboxEventRepository outboxEvents;
+
     @BeforeEach
     void clearDatabase() {
+        outboxEvents.deleteAll();
         activities.deleteAll();
         claims.deleteAll();
     }
@@ -71,5 +76,25 @@ class ClaimServiceIntegrationTest {
         assertEquals(ClaimActivityType.SETTLED,
                 claimService.getActivities(
                         claim.getId(), "officer-1", ClaimAccessLevel.CLAIMS_OFFICER).get(6).getType());
+        assertEquals(7, outboxEvents.count());
+        assertTrue(outboxEvents.findAll().stream()
+                .anyMatch(event -> event.getPayload().contains("\"activityType\":\"SUBMITTED\"")));
+        assertTrue(outboxEvents.findAll().stream()
+                .allMatch(event -> !event.getPayload().contains("claimant@example.com")));
+    }
+
+    @Test
+    void recordsOfficerPickupAsAssignmentActivityAndOutboxEvent() {
+        Claim claim = claimService.submit(new ClaimSubmissionRequest(
+                "Test claimant", Market.SG, ClaimType.MOTOR,
+                LocalDate.now().minusDays(1), "Vehicle damage", "SGD",
+                new BigDecimal("1500.00")
+        ), "claimant@example.com");
+
+        Claim pickedUp = claimService.pickUp(claim.getId(), "officer@example.com");
+
+        assertEquals("officer@example.com", pickedUp.getAssignedOfficer());
+        assertEquals(2, activities.findByClaimIdOrderByCreatedAtAsc(claim.getId()).size());
+        assertEquals(2, outboxEvents.count());
     }
 }

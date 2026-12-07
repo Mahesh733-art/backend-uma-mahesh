@@ -47,6 +47,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/claims").hasRole("CLAIMANT")
                         .requestMatchers(HttpMethod.POST, "/api/v1/claims/*/information").hasRole("CLAIMANT")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/claims/*/pickup").hasRole("CLAIMS_OFFICER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/claims/*/assignment").hasRole("CLAIMS_MANAGER")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/claims/*/review",

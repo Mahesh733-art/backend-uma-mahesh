@@ -107,6 +107,14 @@ public class Claim {
         touch(now);
     }
 
+    public void pickUp(String officerId, Instant now) {
+        if (status != ClaimStatus.SUBMITTED || assignedOfficer != null) {
+            throw new InvalidClaimTransitionException("Claim is not available for pickup");
+        }
+        assignedOfficer = officerId;
+        touch(now);
+    }
+
     public void startReview(String officerId, Instant now) {
         requireAssignedOfficer(officerId);
         if (status != ClaimStatus.SUBMITTED) {

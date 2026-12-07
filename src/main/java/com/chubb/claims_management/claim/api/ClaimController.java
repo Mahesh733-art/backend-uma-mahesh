@@ -69,6 +69,11 @@ public class ClaimController {
         return ClaimResponse.from(claimService.assign(id, request.officerId().trim()));
     }
 
+    @PostMapping("/{id}/pickup")
+    public ClaimResponse pickUp(@PathVariable UUID id, Authentication authentication) {
+        return ClaimResponse.from(claimService.pickUp(id, authentication.getName()));
+    }
+
     @PostMapping("/{id}/review")
     public ClaimResponse startReview(@PathVariable UUID id, @Valid @RequestBody OfficerActionRequest request,
                                      Authentication authentication) {

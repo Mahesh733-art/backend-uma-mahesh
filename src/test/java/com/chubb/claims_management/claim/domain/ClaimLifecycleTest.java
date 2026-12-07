@@ -36,6 +36,15 @@ class ClaimLifecycleTest {
     }
 
     @Test
+    void officerCanPickUpOnlyAnUnassignedSubmittedClaim() {
+        Claim claim = newClaim();
+        claim.pickUp("officer-1", now);
+
+        assertEquals("officer-1", claim.getAssignedOfficer());
+        assertThrows(InvalidClaimTransitionException.class, () -> claim.pickUp("officer-2", now));
+    }
+
+    @Test
     void cannotSettleBeforeApproval() {
         Claim claim = newClaim();
         claim.assignTo("officer-1", now);

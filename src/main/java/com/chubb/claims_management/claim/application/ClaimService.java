@@ -9,6 +9,7 @@ import com.chubb.claims_management.claim.domain.ClaimStatus;
 import com.chubb.claims_management.claim.domain.Market;
 import com.chubb.claims_management.claim.persistence.ClaimActivityRepository;
 import com.chubb.claims_management.claim.persistence.ClaimRepository;
+import com.chubb.claims_management.events.ClaimEventOutbox;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -25,10 +26,13 @@ import java.util.UUID;
 public class ClaimService {
     private final ClaimRepository claims;
     private final ClaimActivityRepository activities;
+    private final ClaimEventOutbox eventOutbox;
 
-    public ClaimService(ClaimRepository claims, ClaimActivityRepository activities) {
+    public ClaimService(ClaimRepository claims, ClaimActivityRepository activities,
+                        ClaimEventOutbox eventOutbox) {
         this.claims = claims;
         this.activities = activities;
+        this.eventOutbox = eventOutbox;
     }
 
     public Claim submit(ClaimSubmissionRequest request, String claimantEmail) {
@@ -69,6 +73,15 @@ public class ClaimService {
         claim.assignTo(officerId, now);
         claims.save(claim);
         addActivity(claim, ClaimActivityType.ASSIGNED, officerId, "Assigned to " + officerId, now);
+        return claim;
+    }
+
+    public Claim pickUp(UUID id, String officerId) {
+        Claim claim = findClaim(id);
+        Instant now = Instant.now();
+        claim.pickUp(officerId, now);
+        claims.save(claim);
+        addActivity(claim, ClaimActivityType.ASSIGNED, officerId, "Picked up by " + officerId, now);
         return claim;
     }
 
@@ -147,6 +160,7 @@ public class ClaimService {
 
     private void addActivity(Claim claim, ClaimActivityType type, String actor, String details, Instant now) {
         activities.save(new ClaimActivity(claim, type, actor, details, now));
+        eventOutbox.record(claim, type, now);
     }
 
     private String normalize(String value) {

@@ -6,6 +6,7 @@ import com.chubb.claims_management.claim.domain.ClaimType;
 import com.chubb.claims_management.claim.domain.Market;
 import com.chubb.claims_management.claim.persistence.ClaimActivityRepository;
 import com.chubb.claims_management.claim.persistence.ClaimRepository;
+import com.chubb.claims_management.events.OutboxEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,8 +48,12 @@ class ClaimSecurityIntegrationTest {
     @Autowired
     private ClaimActivityRepository activities;
 
+    @Autowired
+    private OutboxEventRepository outboxEvents;
+
     @BeforeEach
     void clearDatabase() {
+        outboxEvents.deleteAll();
         activities.deleteAll();
         claims.deleteAll();
     }
@@ -108,6 +113,21 @@ class ClaimSecurityIntegrationTest {
 
         assertEquals(403, send("GET", "/api/v1/claims", null,
                 "claimant@example.com:test-claimant-password").statusCode());
+    }
+
+    @Test
+    void claimsOfficerCanPickUpAnUnassignedClaimOnlyOnce() throws Exception {
+        UUID claimId = claimService.submit(submission(), "claimant@example.com").getId();
+
+        HttpResponse<String> pickedUp = send("POST", "/api/v1/claims/" + claimId + "/pickup", null,
+                "officer@example.com:test-officer-password");
+        assertEquals(200, pickedUp.statusCode());
+        assertTrue(pickedUp.body().contains("\"assignedOfficer\":\"officer@example.com\""));
+
+        assertEquals(409, send("POST", "/api/v1/claims/" + claimId + "/pickup", null,
+                "officer@example.com:test-officer-password").statusCode());
+        assertEquals(403, send("POST", "/api/v1/claims/" + UUID.randomUUID() + "/pickup", null,
+                "manager@example.com:test-manager-password").statusCode());
     }
 
     private ClaimSubmissionRequest submission() {
